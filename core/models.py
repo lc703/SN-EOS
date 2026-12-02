@@ -101,6 +101,11 @@ class Team(LegacyMixin):
     )
     sort = models.PositiveIntegerField(default=0)
     members = models.ManyToManyField(User, blank=True, related_name="teams")
+    managers = models.ManyToManyField(
+        User, blank=True, related_name="managed_teams",
+        help_text="Site managers (for example a plant manager). On the Accountability Chart they see and edit "
+        "only the seats of this team, and cannot see the rest of the company. Admins are never limited.",
+    )
 
     class Meta:
         ordering = ["sort", "name"]

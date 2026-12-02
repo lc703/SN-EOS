@@ -23,6 +23,8 @@ from rocks.services import record_update, set_done
 from scorecard.models import Measurable, Plant, ScoreEntry
 from scorecard.plants import layout
 from todos.models import Todo
+from vision import access
+from vision.models import Seat
 
 from .models import AuditLog
 
@@ -290,7 +292,7 @@ def my_90(actor, person=None):
         "issues": [_issue(i) for i in Issue.objects.filter(owner=subject, status=Issue.OPEN).select_related("team", "owner")[:50]],
         "seats": [
             {"id": s.pk, "title": s.title, "team": s.team.slug if s.team_id else None}
-            for s in subject.seats.select_related("team")
+            for s in access.scoped_seats(actor.user, subject.seats.select_related("team"))
         ],
         "meetings": [{"id": m.pk, "team": m.team.slug, "date": m.date.isoformat()} for m in meetings],
     }
@@ -655,3 +657,119 @@ def add_cascading_message(actor, meeting_id, message):
     m.save(update_fields=["cascading_messages"])
     actor.log("l10.cascade", m, message)
     return {"meeting_id": m.pk, "cascading_messages": m.cascading_messages}
+
+
+# ---- Accountability Chart ------------------------------------------------------------------
+
+def _seat(seat, actor):
+    parent = access.visible_parent(actor.user, seat)
+    return {
+        "id": seat.pk, "title": seat.title, "team": seat.team.slug if seat.team_id else None,
+        "holder": _user(seat.person) if seat.person_id else None, "holder_name": seat.person_name or None,
+        "status": seat.status, "display_status": seat.display_status, "agency": seat.agency,
+        "reports_to": parent.pk if parent else None, "roles": seat.role_list,
+        "can_edit": access.can_edit_seat(actor.user, seat),
+    }
+
+
+def _visible_seat(actor, seat_id):
+    try:
+        seat = Seat.objects.select_related("person", "team", "parent").get(pk=int(seat_id))
+    except (Seat.DoesNotExist, ValueError, TypeError):
+        raise ToolError(f"No seat with id {seat_id}.")
+    if not access.can_view_seat(actor.user, seat):
+        raise ToolError(f"No seat with id {seat_id}.")
+    return seat
+
+
+@tool("get_chart",
+      "The Accountability Chart: every seat you can see, with holder, status (filled / future / open), agency flag, roles "
+      "and who it reports to. A site manager (for example the Kentucky plant manager) sees only their own site's seats; "
+      "`reports_to` is null for the top seat of the site. Use the seat ids with update_seat and assign_seat_holder.",
+      {"team": {"type": "string", "description": "Optional: only seats of this team (slug)."},
+       "status": {"type": "string", "enum": ["filled", "future", "open"], "description": "Optional: only seats with this status."}})
+def get_chart(actor, team=None, status=None):
+    seats = access.scoped_seats(actor.user, Seat.objects.select_related("person", "team", "parent"))
+    if team not in (None, ""):
+        seats = seats.filter(team=_team(actor, team))
+    out = [_seat(s, actor) for s in seats]
+    if status:
+        out = [s for s in out if s["display_status"] == status]
+    return {"seats": out, "count": len(out), "scoped": access.is_site_scoped(actor.user)}
+
+
+@tool("update_seat",
+      "Edit a seat you can edit: status (filled, future, open), agency flag, title or roles (one per line). "
+      "Marking a seat filled with nobody in it still reads as open until you assign someone.",
+      {"seat_id": {"type": "integer"}, "status": {"type": "string", "enum": ["filled", "future", "open"]},
+       "agency": {"type": "boolean"}, "title": {"type": "string"}, "roles": {"type": "string"}},
+      required=["seat_id"], write=True)
+def update_seat(actor, seat_id, status=None, agency=None, title=None, roles=None):
+    seat = _visible_seat(actor, seat_id)
+    _allow(access.can_edit_seat(actor.user, seat), "You can't edit this seat.")
+    changed = {}
+    if status is not None:
+        if status not in {Seat.FILLED, Seat.FUTURE, Seat.OPEN}:
+            raise ToolError("status must be filled, future or open.")
+        changed["status"] = status
+    if agency is not None:
+        changed["agency"] = bool(agency)
+    if title is not None:
+        if not title.strip():
+            raise ToolError("A seat needs a title.")
+        changed["title"] = title.strip()[:120]
+    if roles is not None:
+        changed["roles"] = roles.strip()
+    if not changed:
+        raise ToolError("Nothing to change. Pass status, agency, title or roles.")
+    for k, v in changed.items():
+        setattr(seat, k, v)
+    seat.save(update_fields=list(changed))
+    actor.log("seat.update", seat, seat.title, **changed)
+    return _seat(seat, actor)
+
+
+@tool("assign_seat_holder",
+      "Put a person in a seat you can edit, by email, name or id of an active person. Pass `person_name` instead for someone "
+      "without an account. Any previous holder is taken off the seat (their account is untouched).",
+      {"seat_id": {"type": "integer"}, "person": {"type": "string", "description": "Email, name or id."},
+       "person_name": {"type": "string", "description": "A name, when the holder has no account."},
+       "mark_filled": {"type": "boolean", "default": True, "description": "Also set the seat's status to filled."}},
+      required=["seat_id"], write=True)
+def assign_seat_holder(actor, seat_id, person=None, person_name=None, mark_filled=True):
+    seat = _visible_seat(actor, seat_id)
+    _allow(access.can_assign_holder(actor.user, seat), "You can't edit this seat.")
+    if not person and not (person_name or "").strip():
+        raise ToolError("Say who: pass person (email, name or id) or person_name.")
+    before = seat.holder
+    if person:
+        seat.person = _person(person)
+        seat.person_name = ""
+    else:
+        seat.person = None
+        seat.person_name = person_name.strip()[:120]
+    if mark_filled:
+        seat.status = Seat.FILLED
+    seat.save(update_fields=["person", "person_name", "status"])
+    actor.log("seat.assign", seat, f"{seat.title}: {seat.holder}", previous=before, holder=seat.holder)
+    return _seat(seat, actor)
+
+
+@tool("unassign_seat_holder",
+      "Take the current holder off a seat you can edit, for example when someone has left. Only the seat changes: the person's "
+      "account is not touched. The seat then reads as open (or keep its status with `status`).",
+      {"seat_id": {"type": "integer"}, "status": {"type": "string", "enum": ["filled", "future", "open"],
+                                                   "description": "Optional status to leave the seat in (default: open)."}},
+      required=["seat_id"], write=True)
+def unassign_seat_holder(actor, seat_id, status="open"):
+    seat = _visible_seat(actor, seat_id)
+    _allow(access.can_assign_holder(actor.user, seat), "You can't edit this seat.")
+    if status not in {Seat.FILLED, Seat.FUTURE, Seat.OPEN}:
+        raise ToolError("status must be filled, future or open.")
+    before = seat.holder
+    seat.person = None
+    seat.person_name = ""
+    seat.status = status
+    seat.save(update_fields=["person", "person_name", "status"])
+    actor.log("seat.unassign", seat, f"{seat.title}: removed {before}" if before else seat.title, previous=before)
+    return _seat(seat, actor)

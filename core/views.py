@@ -23,6 +23,7 @@ from rocks.views import rock_summary, with_strips
 from scorecard.models import ScoreEntry
 from scorecard.plants import scorecard_for_team
 from scorecard.views import build_rows
+from vision import access
 from todos.models import Todo, weekly_completion
 
 from . import charts
@@ -98,7 +99,7 @@ def _render_dashboard(request, subject):
         .order_by("date", "id")
         .distinct()[:4]
     )
-    seats = subject.seats.select_related("team", "parent")
+    seats = access.mask_parents(viewer, access.scoped_seats(viewer, subject.seats.select_related("team", "parent")))
     summary = rock_summary(rocks)
     rock_chart = charts.donut(
         [(summary["done"], charts.INK), (summary["on_track"], charts.GREEN), (summary["off_track"], charts.RED)],
@@ -141,7 +142,7 @@ def people_picker(viewer):
     loose = []
     users = User.objects.filter(is_active=True).prefetch_related("teams", "seats").order_by("name", "id")
     for person in users:
-        held = list(person.seats.all())
+        held = list(access.scoped_seats(viewer, person.seats.all()))
         row = {
             "id": person.pk,
             "name": person.display_name,

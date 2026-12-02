@@ -20,7 +20,7 @@ MCP_PROTOCOL_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"]
 MCP_INSTRUCTIONS = (
     "SN EOS is Steuart Nutrition's EOS (Entrepreneurial Operating System) app. Use these tools to read and update the "
     "signed-in person's own EOS data: weekly Scorecard numbers (Measurables), Rock check-ins (green/yellow/red, red needs a "
-    "recovery plan), Issues (IDS), To-Dos, Headlines and the Level 10 Meeting. Start with `whoami` or `my_90`. Teams are "
+    "recovery plan), Issues (IDS), To-Dos, Headlines, the Level 10 Meeting and the Accountability Chart (seat status and who holds a seat; a site manager sees only their own site). Start with `whoami` or `my_90`. Teams are "
     "referenced by slug. Every change is attributed to the token owner and logged."
 )
 
@@ -48,6 +48,10 @@ REST_ROUTES = [
     ("GET", r"l10", "get_l10"),
     ("POST", r"l10/(?P<meeting_id>\d+)/rating", "rate_l10"),
     ("POST", r"l10/(?P<meeting_id>\d+)/cascading-messages", "add_cascading_message"),
+    ("GET", r"chart", "get_chart"),
+    ("PATCH", r"chart/seats/(?P<seat_id>\d+)", "update_seat"),
+    ("PUT", r"chart/seats/(?P<seat_id>\d+)/holder", "assign_seat_holder"),
+    ("DELETE", r"chart/seats/(?P<seat_id>\d+)/holder", "unassign_seat_holder"),
 ]
 
 

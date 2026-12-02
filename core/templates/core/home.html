@@ -58,7 +58,7 @@
       {% for s in seats %}
         <li class="text-sm">
           <span class="font-semibold">{{ s.title }}</span>
-          <span class="text-neutral-500">{% if s.team %} · {{ s.team.name }}{% endif %}{% if s.parent %} · reports to {{ s.parent.title }}{% endif %}</span>
+          <span class="text-neutral-500">{% if s.team %} · {{ s.team.name }}{% endif %}{% if s.parent_shown %} · reports to {{ s.parent_shown.title }}{% endif %}</span>
         </li>
       {% endfor %}
     </ul>

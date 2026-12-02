@@ -2,7 +2,7 @@
 <li data-node="{{ s.pk }}" data-depth="{{ node.depth }}"{% if node.children %} data-has-children{% endif %}>
   <div class="seat seat-{{ st }}{% if node.depth == 0 %} seat-root{% endif %}" data-seat="{{ s.pk }}" data-panel="{% url 'seat_panel' s.pk %}" tabindex="0" role="button"
        aria-label="{{ s.title }}{% if s.holder %}, {{ s.holder }}{% endif %}"
-       {% if can_edit %}draggable="true" @dragstart="dragStart($event, {{ s.pk }})" @dragend="dragEnd()" @dragover="dragOver($event, {{ s.pk }})" @dragleave="dragLeave({{ s.pk }})" @drop="drop($event, {{ s.pk }})"{% endif %}
+       {% if can_edit %}{% if can_root or node.depth > 0 %}draggable="true" @dragstart="dragStart($event, {{ s.pk }})" @dragend="dragEnd()" {% endif %}@dragover="dragOver($event, {{ s.pk }})" @dragleave="dragLeave({{ s.pk }})" @drop="drop($event, {{ s.pk }})"{% endif %}
        :class="{'drop-target': dropId === '{{ s.pk }}', 'is-dragging': dragId === '{{ s.pk }}'}" @keydown.enter="$el.click()">
     <div class="seat-title">{{ s.title }}</div>
     <div class="seat-person">

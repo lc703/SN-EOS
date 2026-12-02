@@ -31,6 +31,7 @@ Cross-links: scorecard row / rock / headline → issue → to-dos. Issues and to
 
 ### Roles
 
+- **Site managers** (`Team.managers`, set in the Django admin under Teams, or `python manage.py grant_site_manager <email> <team-slug>`; `--revoke` undoes it) see and edit **only their site's seats** on the Accountability Chart. A seat belongs to a site when its team is that site (the Battle Planner's facility). The chart, list, side panel, drag-to-reparent, the no-JS seat page, the people pages and the API all show a site manager nothing above or beside the site: no leadership seats, no other sites, and the top seat of the site does not show who it reports to. They can mark seats filled/future/open, assign and unassign holders (the person's account is untouched), edit roles, add seats under a site seat and remove inner seats, and move a seat only under another seat of the site. The site's top seat cannot be moved or removed, and nothing can be made top-level, so the site cannot be pulled out from under the company chart. Everything else about their access is unchanged.
 - **Admins** (role `admin`; imported for Ben Steuart, Rachel and Lucas Cole) can edit everything, including the V/TO and Accountability Chart, and can use `/admin/` and `/export.json`.
 - **Members** edit what they own (rocks, measurables, milestones) and their teams' issues and to-dos. Items with no owner can be edited by the team.
 
@@ -215,9 +216,11 @@ Tools (write tools are hidden from read-only tokens):
 
 | Read | Write |
 | --- | --- |
-| `whoami`, `list_teams`, `my_90`, `get_scorecard`, `list_rocks`, `get_rock`, `list_issues`, `list_todos`, `list_headlines`, `get_l10` | `set_measurable_value`, `update_rock_status` (green/yellow/red; red needs `recovery_plan`), `set_rock_done`, `set_milestone`, `create_issue`, `update_issue`, `solve_issue` (with to-dos), `create_todo`, `update_todo`, `add_headline`, `rate_l10`, `add_cascading_message` |
+| `whoami`, `list_teams`, `my_90`, `get_scorecard`, `list_rocks`, `get_rock`, `list_issues`, `list_todos`, `list_headlines`, `get_l10`, `get_chart` | `set_measurable_value`, `update_rock_status` (green/yellow/red; red needs `recovery_plan`), `set_rock_done`, `set_milestone`, `create_issue`, `update_issue`, `solve_issue` (with to-dos), `create_todo`, `update_todo`, `add_headline`, `rate_l10`, `add_cascading_message`, `update_seat`, `assign_seat_holder`, `unassign_seat_holder` |
 
 Teams are referenced by slug (see `list_teams`).
+
+**Chart tools.** `get_chart` lists the seats you can see; `update_seat` (status, agency, title, roles), `assign_seat_holder` and `unassign_seat_holder` edit the seats you can edit, with the same rules as the Chart page, and are audit-logged. REST: `GET /api/v1/chart`, `PATCH /api/v1/chart/seats/<id>`, `PUT` / `DELETE /api/v1/chart/seats/<id>/holder`. A site manager's token only ever sees and edits their own site's seats; a seat outside it answers "No seat with id". Reparenting is not available through the API.
 
 **Company queries.** The list tools (`list_rocks`, `list_issues`, `list_todos`, `list_headlines`) keep their old behavior by default: `team=company` returns only the Company team's items, and `team` omitted keeps each tool's existing default. Pass `include_all=true` to get the Company roll-up: with `team` Company (or omitted) you get every team's items, each tagged with its `team` slug. `include_all` is ignored for a site team. On `get_scorecard`, `include_all=true` with a site `team` also returns the Company measurables, the way that site's Scorecard page shows them. Private to-dos stay private either way. Tool errors (not allowed, bad input) come back as `isError` results the assistant can read.
 

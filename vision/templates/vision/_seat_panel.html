@@ -2,7 +2,7 @@
 <div class="panel-head">
   <div class="eyebrow">{% if obj %}Seat{% if obj.team %} · {{ obj.team.name }}{% endif %}{% else %}New seat{% endif %}</div>
   <h2 class="text-lg leading-tight">{% if obj %}{{ obj.title }}{% else %}Add a seat{% endif %}</h2>
-  {% if obj %}<div class="mt-1.5 flex flex-wrap items-center gap-2">{% include "vision/_seat_status.html" with seat=obj %}{% if obj.parent %}<span class="text-xs text-neutral-500">Reports to {{ obj.parent.title }}</span>{% endif %}{% if obj.person %}<a href="{% url 'person_dashboard' obj.person.pk %}" class="text-xs link">{{ obj.person.first }}'s dashboard</a>{% endif %}</div>{% endif %}
+  {% if obj %}<div class="mt-1.5 flex flex-wrap items-center gap-2">{% include "vision/_seat_status.html" with seat=obj %}{% if obj.parent_shown %}<span class="text-xs text-neutral-500">Reports to {{ obj.parent_shown.title }}</span>{% endif %}{% if obj.person %}<a href="{% url 'person_dashboard' obj.person.pk %}" class="text-xs link">{{ obj.person.first }}'s dashboard</a>{% endif %}</div>{% endif %}
 </div>
 <div class="panel-body space-y-5">
   {% if can_edit %}
@@ -25,8 +25,8 @@
         <label class="mt-2.5 flex items-center gap-2 text-sm">{{ form.agency }} Staffed by an agency / temp</label>
       </div>
       <div class="grid grid-cols-2 gap-3">
-        {% include "_field.html" with field=form.parent %}
-        {% include "_field.html" with field=form.team %}
+        {% if form.parent %}{% include "_field.html" with field=form.parent %}{% endif %}
+        {% if form.team %}{% include "_field.html" with field=form.team %}{% endif %}
       </div>
       <div x-data="{n: {{ obj.role_list|length|default:0 }}}">
         <label for="{{ form.roles.id_for_label }}" class="flex items-center justify-between text-[13px] font-semibold text-neutral-700 mb-1">
@@ -67,7 +67,7 @@
     <div>
       <div class="flex items-center justify-between mb-1.5">
         <div class="eyebrow">Direct reports ({{ reports|length }})</div>
-        {% if can_edit %}<a href="{% url 'seat_panel_new' %}?parent={{ obj.pk }}" data-panel="{% url 'seat_panel_new' %}?parent={{ obj.pk }}" class="btn btn-sm">+ Report</a>{% endif %}
+        {% if can_add_report %}<a href="{% url 'seat_panel_new' %}?parent={{ obj.pk }}" data-panel="{% url 'seat_panel_new' %}?parent={{ obj.pk }}" class="btn btn-sm">+ Report</a>{% endif %}
       </div>
       {% if reports %}
         <ul class="list-group">
@@ -75,7 +75,7 @@
         </ul>
       {% else %}<p class="text-sm text-neutral-500">No one reports to this seat.</p>{% endif %}
     </div>
-    {% if can_edit %}
+    {% if can_remove %}
       <form hx-post="{% url 'seat_panel' obj.pk %}" hx-confirm="Remove this seat? Its reports move up a level." class="pt-2 border-t border-black/[.06]">
         {% csrf_token %}<input type="hidden" name="delete" value="1">
         <button class="btn btn-ghost btn-danger btn-sm">Remove seat</button>

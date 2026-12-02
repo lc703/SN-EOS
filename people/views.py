@@ -10,6 +10,7 @@ from core.utils import go_back, require, scope
 from core.scoping import is_rollup
 from rocks.models import Rock
 from todos.models import Todo
+from vision import access
 from vision.models import CoreValue, Seat
 
 from .models import ConversationScore, OneOnOne, PeopleReview, SuccessStatement, ValueRating
@@ -22,7 +23,10 @@ def people_list(request):
     if not show_all and team and not is_rollup(team):
         users = users.filter(teams=team) | users.filter(home_team=team)
         users = users.distinct().order_by("name")
-    return render(request, "people/people.html", {"people": users, "show_all": show_all})
+    people = list(users)
+    for p in people:
+        p.shown_seats = list(access.scoped_seats(request.user, p.seats.all()))
+    return render(request, "people/people.html", {"people": people, "show_all": show_all})
 
 
 def person(request, pk):
@@ -36,15 +40,17 @@ def person(request, pk):
     values = list(CoreValue.objects.filter(active=True))
     latest = reviews[0] if reviews else None
     latest_map = {r.value_id: r.rating for r in latest.ratings.all()} if latest else {}
-    managers = [s.parent.person for s in Seat.objects.filter(person=person, parent__person__isnull=False).select_related("parent__person")]
+    held = access.mask_parents(request.user, access.scoped_seats(request.user, Seat.objects.filter(person=person).select_related("team", "parent")))
+    managers = [s.parent_shown.person for s in held if s.parent_shown is not None and s.parent_shown.person_id]
+    reports = access.scoped_seats(request.user, Seat.objects.filter(parent__person=person))
     return render(
         request,
         "people/person.html",
         {
             "person": person,
-            "seats": Seat.objects.filter(person=person).select_related("team", "parent"),
+            "seats": held,
             "managers": list(dict.fromkeys(managers)),
-            "reports": User.objects.filter(seats__parent__person=person).distinct().order_by("name"),
+            "reports": User.objects.filter(seats__in=reports).distinct().order_by("name"),
             "rocks": Rock.objects.filter(owner=person, quarter=quarter).select_related("team") if quarter else [],
             "open_todos": Todo.objects.filter(owner=person, done=False, is_private=False).count(),
             "statements": person.success_statements.all(),

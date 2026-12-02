@@ -9,7 +9,7 @@
     <div class="mt-5 flex items-center gap-2">
       <button class="btn btn-primary">Save</button>
       <a href="{% url 'chart' %}" class="btn">Cancel</a>
-      {% if obj %}<button name="delete" value="1" class="btn btn-ghost btn-danger ml-auto" onclick="return confirm('Remove this seat? Its reports move up a level.')">Remove seat</button>{% endif %}
+      {% if obj and can_remove %}<button name="delete" value="1" class="btn btn-ghost btn-danger ml-auto" onclick="return confirm('Remove this seat? Its reports move up a level.')">Remove seat</button>{% endif %}
     </div>
   </form>
 </div>

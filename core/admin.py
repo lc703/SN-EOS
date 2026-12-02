@@ -20,7 +20,7 @@ class UserAdmin(BaseUserAdmin):
 @admin.register(Team)
 class TeamAdmin(admin.ModelAdmin):
     list_display = ["name", "short_code", "is_leadership", "sort"]
-    filter_horizontal = ["members"]
+    filter_horizontal = ["members", "managers"]
     prepopulated_fields = {"slug": ["name"]}
 
 

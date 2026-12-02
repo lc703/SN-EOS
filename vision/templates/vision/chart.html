@@ -4,15 +4,15 @@
 {% block content %}
 <div class="flex flex-wrap items-end justify-between gap-3 mb-4 print:mb-2">
   <div>
-    <div class="eyebrow">{% if whole %}Whole company{% else %}{{ team.name }}{% endif %}</div>
+    <div class="eyebrow">{{ scope_label }}</div>
     <h1 class="text-2xl">Accountability Chart</h1>
     <p class="text-sm text-neutral-500 mt-0.5 print:hidden">Right people, right seats. Each seat has about five roles. {% if can_edit %}Drag a seat onto another to change who it reports to.{% endif %}</p>
   </div>
   <div class="flex flex-wrap items-center gap-2 print:hidden">
-    <div class="seg">
+    {% if not scoped %}<div class="seg">
       <a href="?view={{ view }}&all=1" class="{% if whole %}on{% endif %}">Whole company</a>
       <a href="?view={{ view }}&all=0" class="{% if not whole %}on{% endif %}">{{ team.name }}</a>
-    </div>
+    </div>{% endif %}
     <div class="seg">
       <a href="?view=tree&{{ scope_q }}" class="{% if view != 'list' %}on{% endif %}">Chart</a>
       <a href="?view=list&{{ scope_q }}" class="{% if view == 'list' %}on{% endif %}">List</a>
@@ -58,7 +58,7 @@
             <td class="font-semibold whitespace-nowrap"><a href="{% url 'seat_edit' s.pk %}" data-panel="{% url 'seat_panel' s.pk %}">{{ s.title }}</a></td>
             <td class="whitespace-nowrap">{{ s.holder|default:"—" }}</td>
             <td class="whitespace-nowrap">{% include "vision/_seat_status.html" with seat=s %}</td>
-            <td class="text-neutral-600 whitespace-nowrap">{{ s.parent.title|default:"—" }}</td>
+            <td class="text-neutral-600 whitespace-nowrap">{{ s.parent_shown.title|default:"—" }}</td>
             <td class="text-neutral-600 text-[12.5px]">{{ s.role_list|join:" · " }}</td>
             {% if show_flags %}<td>{% if f %}{% include "vision/_seat_flags.html" with flags=f %}{% endif %}</td>{% endif %}
           </tr>
@@ -69,7 +69,7 @@
     </table>
   </div>
 {% else %}
-  <div class="chart-shell" x-data="orgChart({team: '{% if whole %}all{% else %}{{ team.slug }}{% endif %}', canEdit: {{ can_edit|yesno:'true,false' }}, csrf: '{{ csrf_token }}'})" @keydown.window="key($event)">
+  <div class="chart-shell" x-data="orgChart({team: '{% if scoped %}site{% elif whole %}all{% else %}{{ team.slug }}{% endif %}', canEdit: {{ can_edit|yesno:'true,false' }}, csrf: '{{ csrf_token }}'})" @keydown.window="key($event)">
     <div class="chart-toolbar print:hidden">
       <div class="flex items-center gap-1">
         <button type="button" class="btn btn-sm btn-icon" @click="zoomOut()" title="Zoom out (-)" aria-label="Zoom out"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M5 12h14"/></svg></button>
@@ -87,7 +87,7 @@
     </div>
     <div class="chart-viewport" x-ref="viewport" @wheel.prevent="wheel($event)" @pointerdown="down($event)" @pointermove="move($event)" @pointerup="up($event)" @pointercancel="up($event)"
          :class="{'titles-only': titles, 'is-panning': _pan}">
-      {% if can_edit %}
+      {% if can_root %}
         <div class="chart-root-drop print:hidden" x-show="dragId" x-cloak @dragover.prevent="dropId='root'" @dragleave="dropId=null" @drop="drop($event, '')" :class="dropId==='root' && 'on'">Drop here to make it a top-level seat</div>
       {% endif %}
       <div class="chart-stage" x-ref="stage" :style="`transform: ${transform}`">
